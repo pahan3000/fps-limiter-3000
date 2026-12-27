@@ -30,26 +30,91 @@ namespace FPSLimiter
         private readonly SpecialKLimiterBackend specialKBackend;
         private readonly GameTargetResolver targetResolver;
         private readonly FreeSyncSessionManager freeSync = new FreeSyncSessionManager();
+        private readonly VsyncSessionManager vsync = new VsyncSessionManager();
         internal VrrDisplayVendor GetGameVrrVendor(Game game) =>
             VrrDisplayRouter.ForMonitor(GetGameMonitorDeviceName(game));
         /// <summary>True when an AMD GPU is installed (including hybrid laptops that also have an NVIDIA GPU).</summary>
         public bool HasAmdGpu => GpuInventory.HasAmdGpu;
         public bool IsFreeSyncAvailable => HasAmdGpu && freeSync.Available;
+        // Games whose AMD sync setup was started from OnGameStarting (in the background) and has not been
+        // reported as started/stopped yet. Guarded by amdSyncLock.
+        private readonly object amdSyncLock = new object();
+        private readonly HashSet<Guid> amdSyncPending = new HashSet<Guid>();
+        private readonly HashSet<Guid> amdSyncPrewarmed = new HashSet<Guid>();
+
         public void RefreshFreeSyncForGame(Game game)
         {
             if (game == null || !runningGameIds.Contains(game.Id)) return;
+            ApplyAmdSyncCore(game);
+        }
+
+        /// <summary>
+        /// Starts the AMD FreeSync / driver VSync changes on a worker thread while Playnite is still doing its
+        /// other pre-launch work, so the launch never waits for the ADLX helper processes (each takes ~1 s).
+        /// </summary>
+        public void PrewarmAmdSync(Game game)
+        {
+            if (game == null || !HasAmdGpu) return;
+            var id = game.Id;
+            lock (amdSyncLock) { amdSyncPending.Add(id); amdSyncPrewarmed.Add(id); }
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try
+                {
+                    lock (amdSyncLock) { if (!amdSyncPending.Contains(id)) return; }
+                    ApplyAmdSyncCore(game);
+                }
+                catch (Exception ex) { logger.Warn("Background AMD sync setup failed for " + game.Name + ": " + ex.Message); }
+                finally
+                {
+                    // The launch was cancelled or the game already ended while the helpers were running:
+                    // give the override back so it cannot stay applied with no game holding it.
+                    bool stillWanted;
+                    lock (amdSyncLock) stillWanted = amdSyncPending.Contains(id) || runningGameIds.Contains(id);
+                    if (!stillWanted)
+                    {
+                        try { freeSync.Stop(id); vsync.Stop(id); } catch { }
+                    }
+                }
+            });
+        }
+
+        private void ApplyAmdSyncCore(Game game)
+        {
             // FreeSync control is AMD-only: with no AMD GPU installed (NVIDIA/Intel-only PCs) there is
             // nothing to control. A laptop with both an AMD and an NVIDIA GPU still counts as AMD-capable.
             if (!HasAmdGpu)
             {
                 freeSync.Update(game, false); // release a previous AMD override if one was held
+                vsync.Update(game, VsyncSessionManager.NoOverride);
                 return;
             }
             var sync = GetEffectiveGameSyncMode(game);
             var scanline = sync == FpsSyncMode.ScanlineSync || sync == FpsSyncMode.ScanlineSyncHalf;
             var disable = scanline || (Settings.GetGameProfile(game.Id)?.DisableFreeSyncForGame ?? false);
-            freeSync.Update(game, disable);
+            var vsyncMode = GetEffectiveAmdVsyncMode(game);
+            // FreeSync and VSync are separate driver settings handled by separate helper processes:
+            // run them side by side instead of one after the other.
+            var vsyncTask = System.Threading.Tasks.Task.Run(() =>
+            {
+                try { vsync.Update(game, vsyncMode); }
+                catch (Exception ex) { logger.Warn("AMD VSync update failed: " + ex.Message); }
+            });
+            try { freeSync.Update(game, disable); }
+            catch (Exception ex) { logger.Warn("AMD FreeSync update failed: " + ex.Message); }
+            vsyncTask.Wait();
         }
+        /// <summary>Per-game override wins (-2 = explicitly don't change); otherwise the global AMD VSync setting.</summary>
+        private int GetEffectiveAmdVsyncMode(Game game)
+        {
+            var profile = Settings.GetGameProfile(game.Id);
+            var perGame = profile?.AmdVsyncOverride ?? -1;
+            if (perGame >= 0 && perGame <= 3) return perGame;   // explicit per-game choice always wins
+            if (perGame == -2) return VsyncSessionManager.NoOverride;
+            // The global setting applies to every game in the library (PC, emulated, anything Playnite launches).
+            return Settings.GetAmdVsyncGlobalMode();
+        }
+        public int? ReadAmdVsyncMode() => HasAmdGpu ? vsync.GetCurrentMode() : null;
         // UI-only state: scanline forces a temporary FreeSync override. Never save it
         // into DisableFreeSyncForGame (which is the user's persistent preference).
         public bool IsScanlineFreeSyncOverride(Game game)
@@ -63,7 +128,7 @@ namespace FPSLimiter
         public bool IsFreeSyncGameRunning(Game game) => game != null && runningGameIds.Contains(game.Id);
         public bool? ReadFreeSyncEnabled() => HasAmdGpu ? freeSync.GetCurrentState() : null;
 
-        public void RestoreAllFreeSync() => freeSync.RestoreAll();
+        public void RestoreAllFreeSync() { freeSync.RestoreAll(); vsync.RestoreAll(); }
 
         /// <summary>Toggles RTSS's FCAT frame color indicator. Returns the new state.</summary>
         public bool ToggleRtssFrameColorIndicator() => rtssBackend.ToggleFrameColorIndicator();
@@ -72,7 +137,8 @@ namespace FPSLimiter
         public void InitFreeSyncRecovery(string stateFile)
         {
             freeSync.StateFile = stateFile;
-            System.Threading.Tasks.Task.Run(() => freeSync.RecoverPending());
+            vsync.StateFile = Path.Combine(Path.GetDirectoryName(stateFile), "vsync-restore.txt");
+            System.Threading.Tasks.Task.Run(() => { freeSync.RecoverPending(); vsync.RecoverPending(); });
         }
 
         // Tracks which games are actually running right now, independent of whether they currently
@@ -2132,7 +2198,16 @@ namespace FPSLimiter
             var monitor = ResolveGameMonitorDeviceName(gameId);
             gameDisplayContexts[gameId] = GetDisplayContext(monitor);
             var startedGame = playniteApi.Database.Games.Get(gameId);
-            if (startedGame != null) RefreshFreeSyncForGame(startedGame);
+            bool prewarmed;
+            lock (amdSyncLock) { amdSyncPending.Remove(gameId); prewarmed = amdSyncPrewarmed.Remove(gameId); }
+            // Already being applied since OnGameStarting; otherwise do it off Playnite's thread so
+            // "game started" is never held back by the driver helper processes.
+            if (startedGame != null && !prewarmed)
+                System.Threading.Tasks.Task.Run(() =>
+                {
+                    try { RefreshFreeSyncForGame(startedGame); }
+                    catch (Exception ex) { logger.Warn("AMD sync setup failed: " + ex.Message); }
+                });
 
             // After successful injection: poll until SK is in the process, then stop SKIFsvc.
             if (startedGame != null && startedProcessId.HasValue && startedProcessId.Value > 0)
@@ -2147,7 +2222,9 @@ namespace FPSLimiter
                 // The session that used the one-shot RTSS fallback has ended; Special K is tried again next launch.
                 lock (postInjectLock) specialKFallbackNextLaunchGames.Remove(gameId);
             }
+            lock (amdSyncLock) { amdSyncPending.Remove(gameId); amdSyncPrewarmed.Remove(gameId); }
             freeSync.Stop(gameId);
+            vsync.Stop(gameId);
             runningGameIds.Remove(gameId);
             runningProcessIds.Remove(gameId);
             gameMonitorIds.Remove(gameId);
@@ -2521,6 +2598,7 @@ namespace FPSLimiter
             // Preserve prior refresh-rate tracking across a live reapply so we don't bounce the
             // display back to native Hz and then immediately to the same target again.
             LimitSessionSnapshot priorRefreshState = null;
+            LimitSessionSnapshot replacedRtssSession = null;
             if (existingSession != null)
             {
                 var desiredBackend = ShouldUseSpecialKBackend(game) ? LimiterBackendKind.SpecialK : LimiterBackendKind.Rtss;
@@ -2552,7 +2630,15 @@ namespace FPSLimiter
                 var willUseSpecialK = ShouldUseSpecialKBackend(game);
                 // Live Special K FPS switch only rewrites TargetFPS — skip full profile restore.
                 // For RTSS (or backend changes) restore the previous profile first.
-                if (!(willUseSpecialK && existingSession.Backend == LimiterBackendKind.SpecialK))
+                // Same RTSS profile file: overwrite it in one write. Restoring first made RTSS reload
+                // and lock the file just as the new cap was being written.
+                if (!willUseSpecialK && existingSession.Backend == LimiterBackendKind.Rtss &&
+                    string.Equals(existingSession.ProfileName, profileName, StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrWhiteSpace(existingSession.ProfileFilePath))
+                {
+                    replacedRtssSession = existingSession;
+                }
+                else if (!(willUseSpecialK && existingSession.Backend == LimiterBackendKind.SpecialK))
                 {
                     RestoreSession(existingSession, false, true);
                 }
@@ -2591,7 +2677,7 @@ namespace FPSLimiter
                 }
                 else
                 {
-                    session = rtssBackend.ApplyLimit(game.Id, game.Name, target, frameLimit, syncMode, forceGlobalProfile, disableReflexMarkers, flipModel, !flipOnly);
+                    session = rtssBackend.ApplyLimit(game.Id, game.Name, target, frameLimit, syncMode, forceGlobalProfile, disableReflexMarkers, flipModel, !flipOnly, replacedRtssSession);
                     logger.Info($"Applied {frameLimit} FPS limit ({syncMode}) to {game.Name} via RTSS profile {session.ProfileName}.");
                 }
 

@@ -479,6 +479,28 @@ namespace FPSLimiter
                 }
                 suppressEvents = previous;
             }
+            var vsyncRowVisible = false;
+            if (AmdVsyncCombo != null)
+            {
+                var prevSuppress = suppressEvents;
+                suppressEvents = true;
+                var vsyncActual = limiterService.HasAmdGpu ? limiterService.ReadAmdVsyncMode() : null;
+                // Show the row on any AMD system so a stale/missing helper is visible instead of silently hiding the option.
+                vsyncRowVisible = limiterService.HasAmdGpu;
+                AmdVsyncCombo.IsEnabled = vsyncActual.HasValue;
+                if (limiterService.HasAmdGpu && !vsyncActual.HasValue)
+                    VsyncStatusText.Text = "AMD helper can't read VSync. Rebuild in Release so FreeSyncControl.exe is rebuilt, repack, and run 'FreeSyncControl.exe vsync-state' (exit 2 = old helper, 4 = several GPUs, 5 = unsupported).";
+                var wanted = (profile?.AmdVsyncOverride ?? -1).ToString();
+                foreach (System.Windows.Controls.ComboBoxItem item in AmdVsyncCombo.Items)
+                    if ((string)item.Tag == wanted) { AmdVsyncCombo.SelectedItem = item; break; }
+                if (vsyncActual.HasValue)
+                {
+                    var names = new[] { "Always off", "Off unless app specifies", "On unless app specifies", "Always on" };
+                    VsyncStatusText.Text = "Driver VSync is currently: " + names[vsyncActual.Value] + ". Restored when the game closes.";
+                }
+                suppressEvents = prevSuppress;
+            }
+            if (VsyncRow != null) VsyncRow.Visibility = vsyncRowVisible ? Visibility.Visible : Visibility.Collapsed;
             // FreeSync now lives under "Manage refresh rate": show that section when either the
             // refresh-rate rows apply (fixed-refresh display) or FreeSync can be controlled.
             if (FreeSyncRow != null) FreeSyncRow.Visibility = freeSyncRowVisible ? Visibility.Visible : Visibility.Collapsed;
@@ -863,6 +885,21 @@ namespace FPSLimiter
             foreach (var game in games)
             {
                 limiterService.Settings.GetOrCreateGameProfile(game.Id).DisableFreeSyncForGame = DisableFreeSyncCheck.IsChecked == true;
+                limiterService.RefreshFreeSyncForGame(game);
+            }
+            limiterService.SaveSettingsPublic();
+            RefreshFromService();
+        }
+
+        private void OnAmdVsyncChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (suppressEvents || AmdVsyncCombo == null) return;
+            var item = AmdVsyncCombo.SelectedItem as System.Windows.Controls.ComboBoxItem;
+            int mode;
+            if (item == null || !int.TryParse((string)item.Tag, out mode)) return;
+            foreach (var game in games)
+            {
+                limiterService.Settings.GetOrCreateGameProfile(game.Id).AmdVsyncOverride = mode;
                 limiterService.RefreshFreeSyncForGame(game);
             }
             limiterService.SaveSettingsPublic();

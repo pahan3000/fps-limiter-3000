@@ -1221,6 +1221,16 @@ namespace FPSLimiter
 
     public class FPSLimiterSettings : ObservableObject
     {
+        // Global AMD driver VSync override. Index 0 = don't change; 1..4 = ADLX modes 0..3
+        // (Always off, Off unless app specifies, On unless app specifies, Always on).
+        private int amdVsyncGlobalIndex;
+        public int AmdVsyncGlobalIndex
+        {
+            get => amdVsyncGlobalIndex;
+            set => SetValue(ref amdVsyncGlobalIndex, value < 0 || value > 4 ? 0 : value);
+        }
+        /// <summary>-1 = leave the driver alone, otherwise the ADLX mode 0..3.</summary>
+        public int GetAmdVsyncGlobalMode() => amdVsyncGlobalIndex >= 1 && amdVsyncGlobalIndex <= 4 ? amdVsyncGlobalIndex - 1 : -1;
         private bool showTopBarIcon = true;
         public bool ShowTopBarIcon
         {
@@ -2523,6 +2533,8 @@ namespace FPSLimiter
     {
         /// <summary>Disable AMD FreeSync for this game (when the optional ADLX helper is available).</summary>
         public bool DisableFreeSyncForGame { get; set; } = false;
+        /// <summary>AMD driver VSync override for this game: -1 = use the global setting, -2 = don't change (ignore global), 0 = Always off, 1 = Off unless app specifies, 2 = On unless app specifies, 3 = Always on.</summary>
+        public int AmdVsyncOverride { get; set; } = -1;
         // Do not launch or configure an FPS Limiter backend for this game.
         public bool SkipLimiterInjection { get; set; } = false;
         /// <summary>Path of a local Special K wrapper DLL this extension copied into the game folder (empty = none).</summary>
@@ -3097,6 +3109,9 @@ namespace FPSLimiter
             .ToList();
 
         /// <summary>Options for the limit unit combo box (FPS / Frametime).</summary>
+        /// <summary>True when an AMD GPU is installed (shows the AMD VSync control).</summary>
+        public bool HasAmdGpu => GpuInventory.HasAmdGpu;
+
         public List<LimitUnitOption> LimitUnitOptions { get; } = new List<LimitUnitOption>
         {
             new LimitUnitOption { Value = LimitUnit.Fps, DisplayName = "FPS" },

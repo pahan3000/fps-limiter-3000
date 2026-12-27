@@ -257,7 +257,54 @@ namespace FPSLimiter
             }
         }
 
-        public LimitSessionSnapshot ApplyLimit(Guid gameId, string gameName, string executablePath, double frameLimit, FpsSyncMode syncMode, bool forceGlobalProfile, bool disableReflexMarkers = false, bool? forceFlipModel = null, bool applyFramerate = true)
+        // One profile change at a time: the launch path, the overlay bridge and the settings UI
+        // can all ask for a cap within milliseconds of each other.
+        private static readonly object profileLock = new object();
+
+        // RTSS takes a byte-range lock on a profile while it reads or writes it.
+        private static void RetryWhileLocked(Action fileAction)
+        {
+            const int attempts = 8;
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    fileAction();
+                    return;
+                }
+                catch (IOException e) when (attempt < attempts)
+                {
+                    logger.Debug($"RTSS profile is busy (attempt {attempt}/{attempts}): {e.Message}");
+                    System.Threading.Thread.Sleep(50 * attempt);
+                }
+            }
+        }
+
+        private static string ReadProfileText(string path)
+        {
+            string text = null;
+            RetryWhileLocked(() => text = File.ReadAllText(path, Encoding.Default));
+            return text;
+        }
+
+        private static void WriteProfileText(string path, string text)
+        {
+            RetryWhileLocked(() => File.WriteAllText(path, text, Encoding.Default));
+        }
+
+        /// <param name="replacing">
+        /// The live session this cap replaces on the same profile file. The new profile is built from
+        /// that session's original content and written once, with no restore-and-reload in between.
+        /// </param>
+        public LimitSessionSnapshot ApplyLimit(Guid gameId, string gameName, string executablePath, double frameLimit, FpsSyncMode syncMode, bool forceGlobalProfile, bool disableReflexMarkers = false, bool? forceFlipModel = null, bool applyFramerate = true, LimitSessionSnapshot replacing = null)
+        {
+            lock (profileLock)
+            {
+                return ApplyLimitLocked(gameId, gameName, executablePath, frameLimit, syncMode, forceGlobalProfile, disableReflexMarkers, forceFlipModel, applyFramerate, replacing);
+            }
+        }
+
+        private LimitSessionSnapshot ApplyLimitLocked(Guid gameId, string gameName, string executablePath, double frameLimit, FpsSyncMode syncMode, bool forceGlobalProfile, bool disableReflexMarkers, bool? forceFlipModel, bool applyFramerate, LimitSessionSnapshot replacing)
         {
             var rtssPath = ResolveRtssPath();
             if (string.IsNullOrWhiteSpace(rtssPath))
@@ -286,7 +333,7 @@ namespace FPSLimiter
 
             try
             {
-                ApplyProfileFileLimit(rtssPath, apiProfileName, frameLimit, syncMode, disableReflexMarkers, forceFlipModel, applyFramerate);
+                ApplyProfileFileLimit(rtssPath, apiProfileName, frameLimit, syncMode, disableReflexMarkers, forceFlipModel, applyFramerate, replacing);
                 RefreshRtssProfiles(rtssPath);
                 var fileLimit = ReadProfileFileLimit(rtssPath, apiProfileName);
                 logger.Info($"RTSS profile file {profileName} after apply: Limit={FormatFileReadback(fileLimit)}, Sync={syncMode}, ReflexMarkersDisabled={disableReflexMarkers}.");
@@ -295,7 +342,7 @@ namespace FPSLimiter
                 {
                     throw CreateProfileFilePersistenceException(rtssPath, profileName, frameLimit, null);
                 }
-                var written = File.ReadAllText(GetProfileFilePath(rtssPath, apiProfileName), Encoding.Default);
+                var written = ReadProfileText(GetProfileFilePath(rtssPath, apiProfileName));
                 if (GetProfileValue(written, "Hooking", "EnableHooking") != "1" ||
                     (forceFlipModel.HasValue &&
                      (GetProfileValue(written, "OverrideDXGI", "ForceFlipModel") != (forceFlipModel.Value ? "1" : "0") ||
@@ -340,12 +387,12 @@ namespace FPSLimiter
                 AppliedForceFlipModel = forceFlipModel,
                 AppliedFlipOnly = !applyFramerate,
                 UsesGlobalProfile = usesGlobalProfile,
-                ProfileExisted = profileExisted,
+                ProfileExisted = replacing?.ProfileExisted ?? profileExisted,
                 FileFallbackUsed = true,
                 ProfileFilePath = fileSnapshot.Path,
-                OriginalProfileFileExisted = fileSnapshot.Exists,
-                OriginalProfileFileContent = fileSnapshot.Content,
-                StartedRtssProcess = startedRtss,
+                OriginalProfileFileExisted = replacing?.OriginalProfileFileExisted ?? fileSnapshot.Exists,
+                OriginalProfileFileContent = replacing != null ? replacing.OriginalProfileFileContent : fileSnapshot.Content,
+                StartedRtssProcess = startedRtss || (replacing?.StartedRtssProcess ?? false),
                 StartedAt = DateTime.UtcNow,
                 Backend = LimiterBackendKind.Rtss
             };
@@ -359,11 +406,14 @@ namespace FPSLimiter
                 throw new InvalidOperationException("RTSS.exe was not found. FPS Limiter 3000 cannot restore the previous RTSS profile yet.");
             }
 
+            lock (profileLock)
+            {
             RestoreProfileFile(snapshot);
 
             if (Process.GetProcessesByName("RTSS").Any())
             {
                 RefreshRtssProfiles(rtssPath);
+            }
             }
 
             logger.Info($"Restored RTSS profile file {snapshot.ProfileName} after {snapshot.GameName}.");
@@ -550,7 +600,7 @@ namespace FPSLimiter
             {
                 Path = path,
                 Exists = true,
-                Content = File.ReadAllText(path, Encoding.Default)
+                Content = ReadProfileText(path)
             };
         }
 
@@ -561,12 +611,23 @@ namespace FPSLimiter
         private const string ReflexMarkersSection = "Framerate";
         private const string ReflexMarkersKey = "ReflexSetLatencyMarker";
 
-        private void ApplyProfileFileLimit(string rtssPath, string apiProfileName, double frameLimit, FpsSyncMode syncMode, bool disableReflexMarkers, bool? forceFlipModel, bool applyFramerate)
+        private void ApplyProfileFileLimit(string rtssPath, string apiProfileName, double frameLimit, FpsSyncMode syncMode, bool disableReflexMarkers, bool? forceFlipModel, bool applyFramerate, LimitSessionSnapshot replacing)
         {
             var path = GetProfileFilePath(rtssPath, apiProfileName);
-            var profileText = File.Exists(path)
-                ? File.ReadAllText(path, Encoding.Default)
-                : ReadDefaultProfileText(rtssPath);
+            var currentText = File.Exists(path) ? ReadProfileText(path) : null;
+            var profileText = replacing == null ? currentText
+                : replacing.OriginalProfileFileExisted ? replacing.OriginalProfileFileContent : null;
+            profileText = profileText ?? ReadDefaultProfileText(rtssPath);
+
+            // Keep an FCAT indicator toggle made since the session started.
+            if (replacing != null && currentText != null)
+            {
+                var currentFcat = GetProfileValue(currentText, FrameColorBarSection, FrameColorBarKey);
+                if (currentFcat != null)
+                {
+                    profileText = SetProfileValue(profileText, FrameColorBarSection, FrameColorBarKey, currentFcat);
+                }
+            }
 
             if (applyFramerate)
             {
@@ -630,7 +691,7 @@ namespace FPSLimiter
                 logger.Debug(ex, "Could not preserve the global RTSS FCAT indicator setting while applying a cap.");
             }
 
-            File.WriteAllText(path, profileText, Encoding.Default);
+            WriteProfileText(path, profileText);
         }
 
         // RTSS stores the limiter target as Limit / LimitDenominator, which lets it represent
@@ -678,7 +739,7 @@ namespace FPSLimiter
                 return null;
             }
 
-            var profileText = File.ReadAllText(path, Encoding.Default);
+            var profileText = ReadProfileText(path);
             var limitValue = GetProfileValue(profileText, "Framerate", "Limit");
             var denominatorValue = GetProfileValue(profileText, "Framerate", "LimitDenominator");
 
@@ -736,7 +797,7 @@ namespace FPSLimiter
                     content = SetProfileValue(content, DetoursSection, DetoursKey, "1");
                 }
 
-                File.WriteAllText(snapshot.ProfileFilePath, content, Encoding.Default);
+                WriteProfileText(snapshot.ProfileFilePath, content);
             }
             else if (File.Exists(snapshot.ProfileFilePath))
             {

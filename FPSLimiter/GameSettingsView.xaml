@@ -466,6 +466,18 @@
                     <CheckBox x:Name="DisableFreeSyncCheck" Content="Disable AMD FreeSync for this game" Checked="OnFreeSyncChanged" Unchecked="OnFreeSyncChanged"/>
                     <TextBlock x:Name="FreeSyncStatusText" Margin="2,3,0,0" Style="{StaticResource FpsMutedText}" TextWrapping="Wrap"/>
                     </StackPanel></Border>
+                    <Border x:Name="VsyncRow" Style="{StaticResource FpsRow}"><StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="AMD VSync for this game" Margin="2,0,0,4"/>
+                    <ComboBox x:Name="AmdVsyncCombo" SelectionChanged="OnAmdVsyncChanged">
+                        <ComboBoxItem Content="Use global setting" Tag="-1"/>
+                        <ComboBoxItem Content="Don't change (ignore global)" Tag="-2"/>
+                        <ComboBoxItem Content="Always off" Tag="0"/>
+                        <ComboBoxItem Content="Off, unless the game specifies" Tag="1"/>
+                        <ComboBoxItem Content="On, unless the game specifies" Tag="2"/>
+                        <ComboBoxItem Content="Always on" Tag="3"/>
+                    </ComboBox>
+                    <TextBlock x:Name="VsyncStatusText" Margin="2,3,0,0" Style="{StaticResource FpsMutedText}" TextWrapping="Wrap"/>
+                    </StackPanel></Border>
                 </StackPanel>
             </Border>
 

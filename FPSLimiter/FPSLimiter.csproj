@@ -69,6 +69,7 @@
     <Compile Include="FPSLimiter.cs" />
     <Compile Include="FullscreenController.cs" />
     <Compile Include="FreeSyncSessionManager.cs" />
+    <Compile Include="VsyncSessionManager.cs" />
     <Compile Include="VrrDisplayRouter.cs" />
     <Compile Include="VulkanApiDetector.cs" />
     <Compile Include="FPSLimiterSettings.cs" />

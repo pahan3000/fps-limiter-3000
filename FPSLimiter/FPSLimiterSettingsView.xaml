@@ -722,6 +722,25 @@
                         </Grid>
                     </Border>
 
+                    <!-- AMD driver VSync (Wait for Vertical Refresh), applied while a game runs and restored afterwards. -->
+                    <Border Style="{StaticResource DownloadCard}" IsEnabled="{Binding HasAmdGpu}">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="320"/></Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="AMD VSync"/>
+                                <TextBlock Text="AMD GPUs only. Applies to every game while it runs, then restored. Games can override it." Foreground="{DynamicResource ReShadeText}" Opacity="0.65" FontSize="12" TextWrapping="Wrap" Margin="0,2,12,0"/>
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" SelectedIndex="{Binding Settings.AmdVsyncGlobalIndex, Mode=TwoWay}"
+                                      VerticalAlignment="Center" MinHeight="36">
+                                <ComboBoxItem Content="Don't change (use driver setting)"/>
+                                <ComboBoxItem Content="Always off"/>
+                                <ComboBoxItem Content="Off, unless the game specifies"/>
+                                <ComboBoxItem Content="On, unless the game specifies"/>
+                                <ComboBoxItem Content="Always on"/>
+                            </ComboBox>
+                        </Grid>
+                    </Border>
+
                     <Border Style="{StaticResource DownloadCard}">
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

@@ -609,18 +609,45 @@ namespace FPSLimiter
 
         public override void OnGameStarting(OnGameStartingEventArgs args)
         {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            // AMD FreeSync/VSync helpers are slow (~1 s each): start them in the background now so they
+            // overlap with the display switch and RTSS setup instead of running after them.
+            limiterService.PrewarmAmdSync(args.Game);
             // Switch to the monitor's forced resolution/refresh BEFORE the game opens its window.
             limiterService.ApplyForcedDisplayMode(args.Game);
+            var tDisplay = sw.ElapsedMilliseconds;
             limiterService.PrepareSpecialKInjection(args.Game, args.SourceAction);
+            var tInject = sw.ElapsedMilliseconds;
             limiterService.TryApplyForGame(args.Game, args.SourceAction, null, true);
+            logger.Info("Launch timing (before start) for " + args.Game?.Name + ": display=" + tDisplay +
+                " ms, injection prep=" + (tInject - tDisplay) + " ms, limiter=" + (sw.ElapsedMilliseconds - tInject) +
+                " ms, total=" + sw.ElapsedMilliseconds + " ms.");
         }
 
         public override void OnGameStarted(OnGameStartedEventArgs args)
         {
+            // Keep Playnite's "game started" callback instant: everything here that resolves the real game
+            // process (WMI process queries, window scans, RTSS profile rewrites) runs on a worker thread.
+            // The game is already running, so none of it has to finish before Playnite can show it as started.
             limiterService.NotifyGameStarted(args.Game.Id, args.StartedProcessId);
-            limiterService.TryApplyForGame(args.Game, args.SourceAction, args.StartedProcessId, false);
             RefreshTopBarIconOnUi();
-            Task.Run(() => limiterService.RetargetAfterLaunch(args.Game, args.SourceAction, args.StartedProcessId));
+            var game = args.Game;
+            var sourceAction = args.SourceAction;
+            var pid = args.StartedProcessId;
+            Task.Run(() =>
+            {
+                try
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    limiterService.TryApplyForGame(game, sourceAction, pid, false);
+                    logger.Info("Launch timing (after start) for " + game?.Name + ": limiter re-apply=" + sw.ElapsedMilliseconds + " ms.");
+                    limiterService.RetargetAfterLaunch(game, sourceAction, pid);
+                }
+                catch (Exception e)
+                {
+                    logger.Error(e, "Post-launch limiter setup failed for " + game?.Name + ".");
+                }
+            });
         }
 
         // Bumped on every selection change so stale background work can tell it was superseded.
