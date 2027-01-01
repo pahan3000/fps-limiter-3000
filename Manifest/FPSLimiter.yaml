@@ -10,3 +10,14 @@ Packages:
       - Added Special K updates, including local Special K DLLs in games
       - Added sync modes (Front Edge, Scanline, Latent Sync, Reflex), VRR and refresh-rate handling
       - Added per-monitor global limits and an RTSS overlay preset
+  - Version: 1.0.4
+    RequiredApiVersion: 6.16.0
+    ReleaseDate: 2027-01-01
+    PackageUrl: https://github.com/pahan3000/fps-limiter-3000/releases/download/1.0.4/FPSLimiter_08c6a58f-461c-4629-850c-d07a820e26c1_1_0_4.pext
+    Changelog:
+      - Added an AMD VSync setting, global and per game (AMD GPUs only)
+      - Games start faster - driver and RTSS setup now runs in the background
+      - Fixed errors when RTSS had its profile file locked
+      - Update notifications now open the Updates section in settings
+      - The per-game menu opens without delay
+      - New flat look for the per-game menu, matching OptiScaler Manager
