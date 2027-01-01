@@ -1061,8 +1061,8 @@ namespace FPSLimiter
                     uiScale = Math.Max(1.0, Math.Min(uiScale, work.Height * 0.92 / 700.0));
                     view.LayoutTransform = new ScaleTransform(uiScale, uiScale);
                 }
-                window.Width = 595 * uiScale;
-                window.MinWidth = 500 * uiScale;
+                window.Width = 480 * uiScale;
+                window.MinWidth = 420 * uiScale;
                 window.SizeToContent = SizeToContent.Height;
                 window.ResizeMode = ResizeMode.NoResize;
                 var gameAppearanceSettings = settings.Settings;
