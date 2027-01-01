@@ -196,6 +196,7 @@ namespace FPSLimiter
             this.limiterService = limiterService;
             AppearancePalette.Apply(this, limiterService.Settings.ThemePreset, limiterService.Settings.GlassEffect);
             AppearancePalette.ApplyUnifiedSectionGlass(this, limiterService.Settings.ThemePreset, limiterService.Settings.GlassEffect);
+            AppearancePalette.ApplyFlatMenu(this, limiterService.Settings.ThemePreset);
             this.games = games ?? new List<Game>();
             ApplyBrandIcons();
             WireAccordion(RtssPanel?.Parent as Panel);
@@ -304,6 +305,7 @@ namespace FPSLimiter
             {
                 AppearancePalette.Apply(this, limiterService.Settings.ThemePreset, limiterService.Settings.GlassEffect);
             AppearancePalette.ApplyUnifiedSectionGlass(this, limiterService.Settings.ThemePreset, limiterService.Settings.GlassEffect);
+            AppearancePalette.ApplyFlatMenu(this, limiterService.Settings.ThemePreset);
             }
             if (string.IsNullOrEmpty(e.PropertyName) ||
                 e.PropertyName == nameof(FPSLimiterSettings.ApplySpecialKSettingsToExistingProfiles))
@@ -670,6 +672,7 @@ namespace FPSLimiter
         private void UpdateBackendVisuals(bool useSpecialK)
         {
             BackendStatusText.Text = useSpecialK ? "Current method: Special K" : "Current method: RTSS";
+            BackendStatusText.Visibility = Visibility.Collapsed; // the highlighted button already says it
             var selectedStyle = TryFindResource("FpsBackendSelected") as Style;
             var optionStyle = TryFindResource("FpsBackendOption") as Style;
             if (selectedStyle != null && optionStyle != null)
@@ -685,7 +688,10 @@ namespace FPSLimiter
             SpecialKButtonColumn.Width = hideSpecialK ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
             BackendButtonSpacerColumn.Width = new GridLength(hideSpecialK ? 0 : 10);
             if (hideSpecialK)
-                BackendStatusText.Text = "Current method: RTSS (Special K is disabled for Vulkan games)";
+                {
+                BackendStatusText.Text = "Special K is disabled for Vulkan games.";
+                BackendStatusText.Visibility = Visibility.Visible;
+            }
             SpecialKPanel.Visibility = useSpecialK && !hideSpecialK ? Visibility.Visible : Visibility.Collapsed;
             if (EditSkIniButton != null)
                 EditSkIniButton.Visibility = useSpecialK && !hideSpecialK ? Visibility.Visible : Visibility.Collapsed;

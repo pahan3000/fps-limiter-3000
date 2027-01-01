@@ -31,9 +31,58 @@
                 <Setter Property="Foreground" Value="{DynamicResource ReShadeTextMuted}"/>
                 <Setter Property="FontSize" Value="{DynamicResource FontSizeSmall}"/>
             </Style>
+            <ControlTemplate x:Key="FlatSectionTemplate" TargetType="Expander">
+        <Border x:Name="Outer" Background="{DynamicResource UiCard}" BorderThickness="0" CornerRadius="{DynamicResource UiSectionCornerRadius}">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" MinHeight="42"/>
+              <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Border x:Name="HeaderBg" Grid.Row="0" Background="Transparent" CornerRadius="{DynamicResource UiSectionHeaderCornerRadius}">
+              <Grid>
+                <Border x:Name="ExpandedAccent" Width="3" HorizontalAlignment="Left" Margin="0,8,0,8" CornerRadius="1.5" Background="{DynamicResource ReShadeAccent}" Visibility="Collapsed" IsHitTestVisible="False"/>
+                <ToggleButton x:Name="HeaderToggle" IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" Background="Transparent" BorderThickness="0" Cursor="Hand" Padding="13,0">
+                  <ToggleButton.Template>
+                    <ControlTemplate TargetType="ToggleButton">
+                    <Grid>
+                      <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter ContentSource="Content" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                      </Border>
+                      <Border x:Name="FocusRing" BorderBrush="{DynamicResource ReShadeText}" BorderThickness="2" CornerRadius="5" Visibility="Collapsed" IsHitTestVisible="False"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                      <MultiTrigger>
+                        <MultiTrigger.Conditions>
+                          <Condition Property="IsKeyboardFocused" Value="True"/>
+                          <Condition Property="local:FpsFocus.GamepadActive" Value="True"/>
+                        </MultiTrigger.Conditions>
+                        <Setter TargetName="FocusRing" Property="Visibility" Value="Visible"/>
+                      </MultiTrigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                  </ToggleButton.Template>
+                  <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
+                </ToggleButton>
+              </Grid>
+            </Border>
+            <Border x:Name="ContentBorder" Grid.Row="1" Visibility="Collapsed" BorderBrush="{DynamicResource UiDivider}" BorderThickness="0,1,0,0" Padding="14,12,14,14" Background="{DynamicResource ReShadeBg}" CornerRadius="{DynamicResource UiSectionContentCornerRadius}">
+              <ContentPresenter ContentSource="Content"/>
+            </Border>
+          </Grid>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True">
+            <Setter TargetName="HeaderBg" Property="Background" Value="{DynamicResource UiCardHover}"/>
+          </Trigger>
+          <Trigger Property="IsExpanded" Value="True">
+            <Setter TargetName="ContentBorder" Property="Visibility" Value="Visible"/>
+            <Setter TargetName="HeaderBg" Property="Background" Value="{DynamicResource UiExpandedHeader}"/>
+          </Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
             <!-- Match global settings: section rows with Win11 blue accent when expanded -->
             <Style x:Key="FpsSectionExpander" TargetType="Expander" BasedOn="{StaticResource TreeBranchExpander}">
-                <Setter Property="Template" Value="{StaticResource UnifiedSectionTemplate}"/>
+                <Setter Property="Template" Value="{StaticResource FlatSectionTemplate}"/>
             </Style>
             <Style TargetType="Expander" BasedOn="{StaticResource FpsSectionExpander}"/>
             <!-- Content that already sits inside a section card: no second card behind it. -->
@@ -71,7 +120,7 @@
             <Style x:Key="FpsBackendOption" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                 <Setter Property="Background" Value="{DynamicResource UiButton}"/>
                 <Setter Property="Foreground" Value="{DynamicResource ReShadeText}"/>
-                <Setter Property="BorderBrush" Value="{DynamicResource ReShadeBorder}"/>
+                <Setter Property="BorderBrush" Value="Transparent"/>
                 <Setter Property="FontWeight" Value="Normal"/>
                 <Setter Property="MinHeight" Value="36"/>
                 <!-- Own template: the global Button template swaps Background to the hover grey on keyboard focus,
@@ -85,9 +134,6 @@
                                 <Border x:Name="border" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                                         BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource UiGameButtonCornerRadius}">
                                     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
-                                </Border>
-                                <Border CornerRadius="{DynamicResource UiGameButtonCornerRadius}" BorderBrush="#33FFFFFF" BorderThickness="1" IsHitTestVisible="False">
-                                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#26FFFFFF" Offset="0"/><GradientStop Color="#00FFFFFF" Offset="0.55"/><GradientStop Color="#1A000000" Offset="1"/></LinearGradientBrush></Border.Background>
                                 </Border>
                                 <Border x:Name="HoverOverlay" Background="#14FFFFFF" CornerRadius="{DynamicResource UiGameButtonCornerRadius}" Opacity="0" IsHitTestVisible="False"/>
                                 <!-- Controller / keyboard focus: bright ring + soft fill, visible on both the dark and the blue (selected) state. -->
@@ -120,13 +166,13 @@
             </Style>
             <Style x:Key="FpsBackendSelected" TargetType="Button" BasedOn="{StaticResource FpsBackendOption}">
                 <Setter Property="Background" Value="{DynamicResource SelectedBg}"/>
-                <Setter Property="BorderBrush" Value="{DynamicResource SelectedBorder}"/>
+                <Setter Property="BorderBrush" Value="Transparent"/>
                 <Setter Property="Foreground" Value="{DynamicResource SelectedFg}"/>
             </Style>
             <!-- Flat, thin-rimmed button (no raised gradient). Hover is an overlay so it also works on the selected one. -->
             <Style x:Key="FpsFlatButton" TargetType="Button">
                 <Setter Property="Background" Value="{DynamicResource FlatButtonBg}"/>
-                <Setter Property="BorderBrush" Value="{DynamicResource FlatButtonBorder}"/>
+                <Setter Property="BorderBrush" Value="Transparent"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="Foreground" Value="{DynamicResource ReShadeText}"/>
                 <Setter Property="FontWeight" Value="Normal"/>
@@ -140,9 +186,6 @@
                                 <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                                         BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource UiGameButtonCornerRadius}" Padding="{TemplateBinding Padding}">
                                     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
-                                <Border CornerRadius="{DynamicResource UiGameButtonCornerRadius}" BorderBrush="#33FFFFFF" BorderThickness="1" IsHitTestVisible="False">
-                                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#26FFFFFF" Offset="0"/><GradientStop Color="#00FFFFFF" Offset="0.55"/><GradientStop Color="#1A000000" Offset="1"/></LinearGradientBrush></Border.Background>
                                 </Border>
                                 <Border x:Name="HoverOverlay" Background="#0AFFFFFF" CornerRadius="{DynamicResource UiGameButtonCornerRadius}" Opacity="0" IsHitTestVisible="False"/>
                                 <Border x:Name="FocusRing" BorderBrush="{DynamicResource UiFocusRing}" BorderThickness="2" CornerRadius="{DynamicResource UiGameButtonCornerRadius}" Opacity="0" IsHitTestVisible="False"/>
@@ -168,7 +211,7 @@
             </Style>
             <Style x:Key="FpsPresetButtonActive" TargetType="Button" BasedOn="{StaticResource FpsPresetButton}">
                 <Setter Property="Background" Value="{DynamicResource SelectedBg}"/>
-                <Setter Property="BorderBrush" Value="{DynamicResource SelectedBorder}"/>
+                <Setter Property="BorderBrush" Value="Transparent"/>
                 <Setter Property="Foreground" Value="{DynamicResource SelectedFg}"/>
             </Style>
             <Style x:Key="FpsActionButton" TargetType="Button" BasedOn="{StaticResource FpsFlatButton}">
@@ -226,12 +269,9 @@
         <!-- Margin instead of ScrollViewer.Padding: Playnite Fullscreen restyles ScrollViewer and ignores Padding, so cards ran edge to edge. -->
         <StackPanel Margin="16" KeyboardNavigation.DirectionalNavigation="Contained" KeyboardNavigation.TabNavigation="Continue">
             <!-- Backend -->
-            <Border Style="{StaticResource FpsPanel}">
+            <Border Style="{StaticResource FpsPlain}">
                 <StackPanel>
-                    <DockPanel LastChildFill="True"><TextBlock Text="Limiter backend" Style="{StaticResource FpsSectionHeader}"/></DockPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,2,0,10">
-                        <TextBlock x:Name="BackendStatusText" Style="{StaticResource FpsMutedText}"/>
-                    </StackPanel>
+                    <TextBlock x:Name="BackendStatusText" Style="{StaticResource FpsMutedText}" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition x:Name="SpecialKButtonColumn" Width="*"/>
@@ -268,7 +308,7 @@
             </StackPanel></Border>
 
             <!-- FPS -->
-            <Expander IsExpanded="True" Margin="0,6,0,0" Style="{StaticResource FpsSectionExpander}"><Expander.Header><StackPanel Orientation="Horizontal"><Path Data="{DynamicResource SpeedIconGeometry}" Stroke="{DynamicResource ReShadeText}" StrokeThickness="1.6" Stretch="Uniform" Width="18" Height="18" Margin="0,0,13,0"/><TextBlock x:Name="FpsCapHeading" Text="FPS cap" FontWeight="Normal" VerticalAlignment="Center"/>
+            <Expander IsExpanded="True" Margin="0,5,0,0" Style="{StaticResource FpsSectionExpander}"><Expander.Header><StackPanel Orientation="Horizontal"><Path Data="{DynamicResource SpeedIconGeometry}" Stroke="{DynamicResource ReShadeText}" StrokeThickness="1.6" Stretch="Uniform" Width="18" Height="18" Margin="0,0,13,0"/><TextBlock x:Name="FpsCapHeading" Text="FPS cap" FontWeight="Normal" VerticalAlignment="Center"/>
                     </StackPanel></Expander.Header><Border Style="{StaticResource FpsPlain}">
                 <StackPanel>
                     <TextBlock x:Name="CurrentFpsText" FontWeight="Normal" Foreground="{DynamicResource ReShadeAccent}" Margin="0,8,0,10" Cursor="Hand" ToolTip="Double-click to edit" MouseLeftButtonDown="OnCurrentFpsMouseDown"/>
@@ -297,7 +337,7 @@
 
             </Expander><!-- RTSS sync belongs directly below the FPS controls. -->
             <!-- RTSS only -->
-            <Expander IsExpanded="False" Margin="0,6,0,0" Style="{StaticResource FpsSectionExpander}" x:Name="RtssPanel"><Expander.Header><StackPanel Orientation="Horizontal"><Image x:Name="RtssPanelIcon" Source="{StaticResource RtssIconImage}" Stretch="Uniform" Width="18" Height="18" Margin="0,0,13,0" RenderOptions.BitmapScalingMode="HighQuality"/><TextBlock Text="RTSS options" FontWeight="Normal" VerticalAlignment="Center"/>
+            <Expander IsExpanded="False" Margin="0,5,0,0" Style="{StaticResource FpsSectionExpander}" x:Name="RtssPanel"><Expander.Header><StackPanel Orientation="Horizontal"><Image x:Name="RtssPanelIcon" Source="{StaticResource RtssIconImage}" Stretch="Uniform" Width="18" Height="18" Margin="0,0,13,0" RenderOptions.BitmapScalingMode="HighQuality"/><TextBlock Text="RTSS options" FontWeight="Normal" VerticalAlignment="Center"/>
                     </StackPanel></Expander.Header><Border>
                 <StackPanel>
                     <Border Style="{StaticResource FpsRow}"><Grid>
@@ -436,7 +476,7 @@
                     </Expander>
                 </StackPanel>
             </Expander>
-            <Expander IsExpanded="False" Margin="0,6,0,0" Style="{StaticResource FpsSectionExpander}" x:Name="PerGameRefreshPanel"><Expander.Header><StackPanel Orientation="Horizontal"><Path Data="{DynamicResource DisplayIconGeometry}" Stroke="{DynamicResource ReShadeText}" StrokeThickness="1.6" Stretch="Uniform" Width="18" Height="18" Margin="0,0,13,0"/><TextBlock Text="Display" FontWeight="Normal" VerticalAlignment="Center"/>
+            <Expander IsExpanded="False" Margin="0,5,0,0" Style="{StaticResource FpsSectionExpander}" x:Name="PerGameRefreshPanel"><Expander.Header><StackPanel Orientation="Horizontal"><Path Data="{DynamicResource DisplayIconGeometry}" Stroke="{DynamicResource ReShadeText}" StrokeThickness="1.6" Stretch="Uniform" Width="18" Height="18" Margin="0,0,13,0"/><TextBlock Text="Display" FontWeight="Normal" VerticalAlignment="Center"/>
                     </StackPanel></Expander.Header><Border>
                 <StackPanel>
                     <Border Style="{StaticResource FpsRow}"><StackPanel>
@@ -491,7 +531,7 @@
             </Expander><!-- VRR refresh-rate switching -->
 
             <DockPanel Margin="0,12,0,0" LastChildFill="False">
-                <Button x:Name="GlobalSettingsButton" Style="{StaticResource FpsFlatButton}" Focusable="True" IsTabStop="True" DockPanel.Dock="Left" Padding="12,7" Margin="0,0,8,0" Click="OnGlobalSettingsClick"><StackPanel Orientation="Horizontal"><Path Data="{DynamicResource GearIconGeometry}" Stroke="{DynamicResource ReShadeText}" StrokeThickness="1.6" Stretch="Uniform" Width="16" Height="16" Margin="0,0,8,0"/><TextBlock Text="Global settings"/></StackPanel></Button><Button x:Name="CloseButton" Content="Close" Style="{StaticResource FpsFlatButton}" Focusable="True" IsTabStop="True" MinWidth="88" DockPanel.Dock="Right" HorizontalAlignment="Right" Click="OnCloseClick"/>
+                <Button x:Name="GlobalSettingsButton" Style="{StaticResource FpsFlatButton}" Focusable="True" IsTabStop="True" DockPanel.Dock="Left" Padding="12,7" Margin="0,0,8,0" Click="OnGlobalSettingsClick"><TextBlock Text="Global settings"/></Button><Button x:Name="CloseButton" Content="Close" Style="{StaticResource FpsFlatButton}" Focusable="True" IsTabStop="True" MinWidth="88" DockPanel.Dock="Right" HorizontalAlignment="Right" Click="OnCloseClick"/>
             </DockPanel>
 
             </StackPanel>

@@ -260,6 +260,30 @@ namespace FPSLimiter
             SetBrush(target, "UiExpandedHeader", Diagonal(Stop(tint(0x2A), 0.0), Stop(tint(0x10), 1.0)));
         }
 
+        /// <summary>
+        /// Per-game menu only: flat surfaces without outlines, like the OptiScaler Manager menu.
+        /// Call after <see cref="Apply"/> and <see cref="ApplyUnifiedSectionGlass"/>.
+        /// </summary>
+        internal static void ApplyFlatMenu(FrameworkElement target, string preset)
+        {
+            if (string.Equals(preset, "OLED", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(preset, "Follow Playnite", StringComparison.OrdinalIgnoreCase))
+            {
+                Set(target, "ReShadeBg", "#FF101010");
+                Set(target, "UiCard", "#FF1D1D1D");
+                Set(target, "UiCardHover", "#FF272727");
+                Set(target, "UiExpandedHeader", "#FF252525");
+                Set(target, "UiButton", "#FF252525");
+                Set(target, "ReShadeControlBg", "#FF252525");
+                Set(target, "ReShadeControlHover", "#FF303030");
+                Set(target, "SelectedBg", "#FF4A4A4A");
+                Set(target, "SelectedFg", "#FFFFFFFF");
+                target.Resources["FpsBg"] = target.Resources["ReShadeBg"];
+                target.Resources["FpsPanelBg"] = target.Resources["UiCard"];
+            }
+            target.Resources["FlatButtonBg"] = target.TryFindResource("ReShadeControlBg");
+        }
+
         private sealed class AccentWatcher
         {
             private readonly FrameworkElement target;

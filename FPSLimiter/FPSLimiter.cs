@@ -1067,13 +1067,17 @@ namespace FPSLimiter
                 window.ResizeMode = ResizeMode.NoResize;
                 var gameAppearanceSettings = settings.Settings;
                 AppearancePalette.Apply(window, gameAppearanceSettings.ThemePreset, gameAppearanceSettings.GlassEffect);
+                AppearancePalette.ApplyFlatMenu(window, gameAppearanceSettings.ThemePreset);
                 window.SetResourceReference(Control.BackgroundProperty, "ReShadeBg");
                 System.ComponentModel.PropertyChangedEventHandler gameThemeChanged = (sender, e) =>
                 {
                     if (string.IsNullOrEmpty(e.PropertyName) ||
                         e.PropertyName == nameof(FPSLimiterSettings.ThemePreset) ||
                         e.PropertyName == nameof(FPSLimiterSettings.GlassEffect))
+                    {
                         AppearancePalette.Apply(window, gameAppearanceSettings.ThemePreset, gameAppearanceSettings.GlassEffect);
+                        AppearancePalette.ApplyFlatMenu(window, gameAppearanceSettings.ThemePreset);
+                    }
                 };
                 gameAppearanceSettings.PropertyChanged += gameThemeChanged;
                 // Match OptiScaler Injector: center on the work area after layout.
