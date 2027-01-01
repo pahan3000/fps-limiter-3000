@@ -102,6 +102,8 @@ namespace FPSLimiter
             limiterService = new LimiterService(api, settings);
             specialKUpdateService = new SpecialKUpdateService(settings, limiterService, GetPluginUserDataPath(), api);
             extensionUpdateService = new ExtensionUpdateService(settings, limiterService, api);
+            specialKUpdateService.OpenUpdatesRequested = () => OpenUpdatesSection(true);
+            extensionUpdateService.OpenUpdatesRequested = () => OpenUpdatesSection(false);
             // Seed Global\default_SpecialK.ini on load so toggles are ready before first launch.
             try { limiterService.SyncSpecialKGlobalDefaults(); } catch { }
             try { BrandIcons.EnsureExtracted(GetPluginUserDataPath()); } catch { try { BrandIcons.EnsureExtracted(); } catch { } }
@@ -289,6 +291,25 @@ namespace FPSLimiter
             catch { }
         }
 
+        private global::FPSLimiterSettingsUI.FPSLimiterSettingsView openSettingsView;
+        private bool? pendingUpdatesSection;
+
+        /// <summary>Opens the settings window on Updates (true = Special K, false = the extension).</summary>
+        private void OpenUpdatesSection(bool specialK)
+        {
+            if (openGlobalSettingsWindow != null && openGlobalSettingsWindow.IsVisible)
+            {
+                openGlobalSettingsWindow.Activate();
+                openSettingsView?.ShowUpdates(specialK);
+                return;
+            }
+
+            pendingUpdatesSection = specialK;
+            // Let the notification panel finish its click before opening a modal window.
+            System.Windows.Application.Current.Dispatcher.BeginInvoke(
+                new Action(OpenGlobalSettingsWindow), System.Windows.Threading.DispatcherPriority.Background);
+        }
+
         public void OpenGlobalSettingsWindow()
         {
             if (openGlobalSettingsWindow != null)
@@ -384,6 +405,13 @@ namespace FPSLimiter
                     cancel.Style = settingsButtonStyle;
                 }
                 dock.Children.Add(settingsView);
+                openSettingsView = settingsView;
+                if (pendingUpdatesSection.HasValue)
+                {
+                    var specialK = pendingUpdatesSection.Value;
+                    pendingUpdatesSection = null;
+                    shownWindow.ContentRendered += (s, e) => settingsView.ShowUpdates(specialK);
+                }
                 if (fullscreen) settingsView.HideScrollBar();
                 if (globalScale > 1.0) dock.LayoutTransform = new ScaleTransform(globalScale, globalScale);
                 shownWindow.Content = dock;
@@ -1033,8 +1061,8 @@ namespace FPSLimiter
                     uiScale = Math.Max(1.0, Math.Min(uiScale, work.Height * 0.92 / 700.0));
                     view.LayoutTransform = new ScaleTransform(uiScale, uiScale);
                 }
-                window.Width = 480 * uiScale;
-                window.MinWidth = 420 * uiScale;
+                window.Width = 595 * uiScale;
+                window.MinWidth = 500 * uiScale;
                 window.SizeToContent = SizeToContent.Height;
                 window.ResizeMode = ResizeMode.NoResize;
                 var gameAppearanceSettings = settings.Settings;

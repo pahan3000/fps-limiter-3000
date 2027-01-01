@@ -344,6 +344,8 @@ namespace FPSLimiter
             }
         }
 
+        public Action OpenUpdatesRequested { get; set; }
+
         private void Notify(string id, string message, NotificationType type)
         {
             if (notifications == null)
@@ -351,7 +353,8 @@ namespace FPSLimiter
                 return;
             }
 
-            Action addNotification = () => notifications.Add(id, message, type);
+            Action addNotification = () => notifications.Add(new NotificationMessage(
+                id, message, type, () => OpenUpdatesRequested?.Invoke()));
             if (dispatcher.CheckAccess())
             {
                 addNotification();

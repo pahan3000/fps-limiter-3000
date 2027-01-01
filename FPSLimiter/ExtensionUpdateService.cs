@@ -332,6 +332,8 @@ namespace FPSLimiter
 
         // ---- Notification ------------------------------------------------------------------
 
+        public Action OpenUpdatesRequested { get; set; }
+
         private void NotifyUpdateAvailable(string tag)
         {
             var notifications = playniteApi != null ? playniteApi.Notifications : null;
@@ -339,29 +341,11 @@ namespace FPSLimiter
 
             Action add = () => notifications.Add(new NotificationMessage(
                 "fpslimiter-extension-update-available",
-                "FPS Limiter 3000 " + tag + " is available. Click to open the GitHub release page.",
+                "FPS Limiter 3000 " + tag + " is available. Click to open Updates.",
                 NotificationType.Info,
-                () => { var ignored = PromptAndInstallAsync(); }));
+                () => OpenUpdatesRequested?.Invoke()));
 
             if (dispatcher.CheckAccess()) add(); else dispatcher.BeginInvoke(add);
-        }
-
-        private async Task PromptAndInstallAsync()
-        {
-            try
-            {
-                var answer = ShowMessage(
-                    "Open the FPS Limiter 3000 GitHub releases page to download the update?",
-                    "FPS Limiter 3000 updates", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (answer == MessageBoxResult.Yes)
-                {
-                    await UpdateNowAsync().ConfigureAwait(false);
-                }
-            }
-            catch (Exception e)
-            {
-                logger.Error(e, "Extension update from notification failed.");
-            }
         }
 
         // ---- Plumbing ----------------------------------------------------------------------

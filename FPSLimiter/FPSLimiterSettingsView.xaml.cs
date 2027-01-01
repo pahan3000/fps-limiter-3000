@@ -50,6 +50,15 @@ namespace FPSLimiterSettingsUI
             return source is TextBox box && box.IsReadOnly && ReferenceEquals(box.Style, TryFindResource("HotkeyCaptureTextBox"));
         }
 
+        public void ShowUpdates(bool specialK)
+        {
+            var target = specialK ? SpecialKUpdatesSubSection : ExtensionUpdatesSubSection;
+            UpdatesSection.IsExpanded = true;
+            target.IsExpanded = true;
+            Dispatcher.BeginInvoke(new Action(() => UpdatesSection.BringIntoView()),
+                System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
         private void UpdatesSubSection_Expanded(object sender, RoutedEventArgs e)
         {
             if (!IsLoaded || !(sender is Expander current))

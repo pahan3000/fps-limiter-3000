@@ -463,7 +463,7 @@ namespace FPSLimiter
                 DisableFreeSyncCheck.IsEnabled = !autoScanline;
                 // AMD FreeSync control only appears when an AMD GPU is installed (hidden on NVIDIA-only PCs,
                 // still shown on laptops with both) and the helper can actually read the state.
-                var actual = limiterService.HasAmdGpu ? limiterService.ReadFreeSyncEnabled() : null;
+                var actual = amdFreeSync;
                 var freeSyncUsable = actual.HasValue;
                 DisableFreeSyncCheck.Visibility = freeSyncUsable ? Visibility.Visible : Visibility.Collapsed;
                 FreeSyncStatusText.Visibility = freeSyncUsable ? Visibility.Visible : Visibility.Collapsed;
@@ -484,11 +484,11 @@ namespace FPSLimiter
             {
                 var prevSuppress = suppressEvents;
                 suppressEvents = true;
-                var vsyncActual = limiterService.HasAmdGpu ? limiterService.ReadAmdVsyncMode() : null;
+                var vsyncActual = amdVsyncMode;
                 // Show the row on any AMD system so a stale/missing helper is visible instead of silently hiding the option.
-                vsyncRowVisible = limiterService.HasAmdGpu;
+                vsyncRowVisible = amdPresent;
                 AmdVsyncCombo.IsEnabled = vsyncActual.HasValue;
-                if (limiterService.HasAmdGpu && !vsyncActual.HasValue)
+                if (amdPresent && !vsyncActual.HasValue)
                     VsyncStatusText.Text = "AMD helper can't read VSync. Rebuild in Release so FreeSyncControl.exe is rebuilt, repack, and run 'FreeSyncControl.exe vsync-state' (exit 2 = old helper, 4 = several GPUs, 5 = unsupported).";
                 var wanted = (profile?.AmdVsyncOverride ?? -1).ToString();
                 foreach (System.Windows.Controls.ComboBoxItem item in AmdVsyncCombo.Items)
@@ -554,6 +554,56 @@ namespace FPSLimiter
             BuildPresets();
             RefreshPresetSelection();
             RefreshScanlineTargetUi();
+            if (!applyingAmdState) ReadAmdStateAsync();
+        }
+
+        // The AMD helper is a separate program that takes about a second per question, so it is asked in
+        // the background and the rows are filled in when it answers.
+        private bool amdPresent;
+        private bool? amdFreeSync;
+        private int? amdVsyncMode;
+        private bool amdReading;
+        private bool amdReadAgain;
+        private bool applyingAmdState;
+
+        private void ReadAmdStateAsync()
+        {
+            if (amdReading) { amdReadAgain = true; return; }
+            amdReading = true;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                var present = false;
+                bool? freeSync = null;
+                int? vsync = null;
+                try
+                {
+                    present = limiterService.HasAmdGpu;
+                    if (present)
+                    {
+                        freeSync = limiterService.ReadFreeSyncEnabled();
+                        vsync = limiterService.ReadAmdVsyncMode();
+                    }
+                }
+                catch { /* rows stay hidden */ }
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    amdReading = false;
+                    var changed = present != amdPresent || freeSync != amdFreeSync || vsync != amdVsyncMode;
+                    amdPresent = present;
+                    amdFreeSync = freeSync;
+                    amdVsyncMode = vsync;
+                    if (changed)
+                    {
+                        applyingAmdState = true;
+                        var suppressed = suppressEvents;
+                        suppressEvents = true;
+                        try { RefreshFromService(); ApplySpecialKOverrideState(); }
+                        finally { suppressEvents = suppressed; applyingAmdState = false; }
+                    }
+                    if (amdReadAgain) { amdReadAgain = false; ReadAmdStateAsync(); }
+                }));
+            });
         }
 
         /// <summary>
